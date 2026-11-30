@@ -17,7 +17,9 @@
 "use strict";
 
 const bucketName = process.env.BUCKET_NAME;
+const objectKey = process.env.OBJECT_KEY || "latest.jpg";
 
 module.exports = {
   bucketName,
+  objectKey,
 };

@@ -3,10 +3,26 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   AWS SAM capable of receiving images from Axis cameras and saving them in AWS S3.
 
+Parameters:
+  ObjectKey:
+    Type: String
+    Default: latest.jpg
+    MinLength: 1
+    Description: The S3 object key overwritten on each image upload.
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    MemorySize: 256
+    Timeout: 15
+
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 1
       Auth:
         Authorizers:
           RequestBasedAuthorizer:
@@ -18,7 +34,7 @@ Resources:
             Identity:
               QueryStrings:
                 - accessToken
-              ReauthorizeEvery: 300
+              ReauthorizeEvery: 3600
       Tags:
         application: Images to AWS S3
 
@@ -26,7 +42,6 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: src/authorizer/index.handler
-      Runtime: nodejs22.x
       Policies:
         - AWSSecretsManagerGetSecretValuePolicy:
             SecretArn: !Ref ApiAccessToken
@@ -35,6 +50,15 @@ Resources:
           ACCESS_TOKEN_ID: !Ref ApiAccessToken
       Tags:
         application: Images to AWS S3
+
+  AuthorizerFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AuthorizerFunction}
+      RetentionInDays: 30
+      Tags:
+        - Key: application
+          Value: Images to AWS S3
 
   AuthorizerFunctionInvokeRole:
     Type: AWS::IAM::Role
@@ -76,7 +100,6 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: src/upload-to-s3/index.handler
-      Runtime: nodejs22.x
       Events:
         Get:
           Type: HttpApi
@@ -93,17 +116,40 @@ Resources:
             Method: POST
             Path: /
       Policies:
-        - S3WritePolicy:
-            BucketName: !Ref Bucket
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource: !Sub ${Bucket.Arn}/${ObjectKey}
       Environment:
         Variables:
           BUCKET_NAME: !Ref Bucket
+          OBJECT_KEY: !Ref ObjectKey
       Tags:
         application: Images to AWS S3
+
+  UploadToS3FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${UploadToS3Function}
+      RetentionInDays: 30
+      Tags:
+        - Key: application
+          Value: Images to AWS S3
 
   Bucket:
     Type: AWS::S3::Bucket
     Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
       Tags:
         - Key: application
           Value: Images to AWS S3
@@ -126,11 +172,23 @@ Outputs:
             !Split ["-", !Select [6, !Split [":", !Ref ApiAccessToken]]],
           ]
 
+  AccessTokenSecretArn:
+    Description: The ARN of the AWS Secrets Manager secret storing the API access token.
+    Value: !Ref ApiAccessToken
+
   Bucket:
     Description: The URL to the S3 bucket where you will find your images.
     Value: !Sub
       - https://console.aws.amazon.com/s3/buckets/${Name}
       - Name: !Ref Bucket
+
+  BucketName:
+    Description: The name of the S3 bucket storing the uploaded image.
+    Value: !Ref Bucket
+
+  S3ObjectUri:
+    Description: The S3 URI of the overwritten webcam image.
+    Value: !Sub s3://${Bucket}/${ObjectKey}
 
   Recipient:
     Description: The URL to where your Axis Communications cameras should send their images.

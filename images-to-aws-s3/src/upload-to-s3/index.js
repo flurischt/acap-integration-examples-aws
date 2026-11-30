@@ -16,45 +16,47 @@
 
 "use strict";
 
-const AWS = require("aws-sdk");
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 const env = require("./env");
 const response = require("./response");
 
-const s3 = new AWS.S3();
+const s3 = new S3Client();
 
 const getHandler = async () => {
   return response.OK;
 };
 
 const postHandler = async (event) => {
-  const contentType = event.headers["content-type"];
+  const contentType = event.headers?.["content-type"];
   if (!contentType || !contentType.startsWith("image/")) {
+    console.warn(
+      "Rejected upload: unsupported or missing Content-Type:",
+      contentType || "<none>"
+    );
     return response.UnsupportedMediaType;
   }
 
-  const contentDisposition = event.headers["content-disposition"];
-  if (!contentDisposition) {
-    return response.BadRequest;
-  }
-
-  const filename = contentDisposition.match(
-    /^attachment;\s*filename=\"(?<filename>.*)\"$/
-  )?.groups?.filename;
-
-  if (!filename) {
+  if (!event.body) {
+    console.warn("Rejected upload: empty request body");
     return response.BadRequest;
   }
 
   const encoding = event.isBase64Encoded ? "base64" : "binary";
   const body = Buffer.from(event.body, encoding);
 
-  await s3
-    .upload({
+  if (body.length === 0) {
+    console.warn("Rejected upload: decoded image body has 0 bytes");
+    return response.BadRequest;
+  }
+
+  await s3.send(
+    new PutObjectCommand({
       Bucket: env.bucketName,
-      Key: filename,
+      Key: env.objectKey,
       Body: body,
+      ContentType: contentType,
     })
-    .promise();
+  );
 
   return response.OK;
 };

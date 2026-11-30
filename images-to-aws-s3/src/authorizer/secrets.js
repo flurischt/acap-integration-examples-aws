@@ -16,15 +16,18 @@
 
 "use strict";
 
-const AWS = require("aws-sdk");
+const {
+  SecretsManagerClient,
+  GetSecretValueCommand,
+} = require("@aws-sdk/client-secrets-manager");
 const env = require("./env");
 
-const secretManager = new AWS.SecretsManager();
+const secretManager = new SecretsManagerClient();
 
 const getSecret = async (secretId) => {
-  let secret = await secretManager
-    .getSecretValue({ SecretId: secretId })
-    .promise();
+  const secret = await secretManager.send(
+    new GetSecretValueCommand({ SecretId: secretId })
+  );
 
   if (!secret || !secret.SecretString) {
     throw new Error(
