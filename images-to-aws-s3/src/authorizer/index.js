@@ -16,11 +16,28 @@
 
 "use strict";
 
+const crypto = require("crypto");
 const secrets = require("./secrets");
+
+const sha256 = (value) => crypto.createHash("sha256").update(value).digest();
+
+const safeEqual = (expected, provided) => {
+  if (
+    typeof expected !== "string" ||
+    expected.length === 0 ||
+    typeof provided !== "string" ||
+    provided.length === 0
+  ) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(sha256(expected), sha256(provided));
+};
 
 const handler = async (event) => {
   const accessToken = await secrets.getAccessToken();
-  const isAuthorized = event.queryStringParameters?.accessToken === accessToken;
+  const providedToken = event.queryStringParameters?.accessToken;
+  const isAuthorized = safeEqual(accessToken, providedToken);
 
   return {
     isAuthorized,
