@@ -16,11 +16,11 @@
 
 "use strict";
 
-const AWS = require("aws-sdk");
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 const env = require("./env");
 const response = require("./response");
 
-const s3 = new AWS.S3();
+const s3 = new S3Client();
 
 const getHandler = async () => {
   return response.OK;
@@ -48,13 +48,14 @@ const postHandler = async (event) => {
   const encoding = event.isBase64Encoded ? "base64" : "binary";
   const body = Buffer.from(event.body, encoding);
 
-  await s3
-    .upload({
+  await s3.send(
+    new PutObjectCommand({
       Bucket: env.bucketName,
       Key: filename,
       Body: body,
+      ContentType: contentType,
     })
-    .promise();
+  );
 
   return response.OK;
 };
