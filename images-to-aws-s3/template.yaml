@@ -3,6 +3,13 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   AWS SAM capable of receiving images from Axis cameras and saving them in AWS S3.
 
+Parameters:
+  ObjectKey:
+    Type: String
+    Default: latest.jpg
+    MinLength: 1
+    Description: The S3 object key overwritten on each image upload.
+
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
@@ -98,6 +105,7 @@ Resources:
       Environment:
         Variables:
           BUCKET_NAME: !Ref Bucket
+          OBJECT_KEY: !Ref ObjectKey
       Tags:
         application: Images to AWS S3
 
